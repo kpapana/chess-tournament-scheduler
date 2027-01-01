@@ -135,16 +135,16 @@ tr.withdrawn td { color: var(--muted); }
 .toast {
   position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: #1f2a36; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 20;
-  box-shadow: 0 6px 24px rgba(0,0,0,.25); max-width: 90vw;
+  box-shadow: 0 6px 24px rgba(0,0,0,.25); max-width: 90vw; width: max-content; text-align: center;
 }
 .menu { position: relative; }
 details.menu summary { list-style: none; }
 details.menu summary::-webkit-details-marker { display: none; }
 .menu-panel {
   position: absolute; right: 0; top: 46px; background: var(--card); border: 1px solid var(--line);
-  border-radius: 10px; padding: 6px; z-index: 10; min-width: 200px; box-shadow: 0 8px 24px rgba(0,0,0,.15);
+  border-radius: 10px; padding: 6px; z-index: 10; min-width: 220px; box-shadow: 0 8px 24px rgba(0,0,0,.15);
 }
-.menu-panel button { width: 100%; justify-content: flex-start; border: 0; }
+.menu-panel button { width: 100%; justify-content: flex-start; text-align: left; white-space: nowrap; border: 0; }
 td.wrap { white-space: normal; min-width: 90px; }
 td.actions { white-space: nowrap; }
 td.actions button { min-height: 38px; padding: 6px 10px; margin: 2px 0 2px 4px; font-size: .9rem; }

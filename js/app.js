@@ -3,8 +3,8 @@ import {
   tournamentStatus, canPairNextRound, isRoundComplete, isGameDone, removeLastRound, addPlayer,
   removePlayer, setWithdrawn, parseImport, roundRobinRoundCount, tiebreakOrder,
   RESULT, RESULT_LABEL, FORMAT, FORMAT_LABEL,
-} from './logic.js?v=20270101c';
-import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101c';
+} from './logic.js?v=20270101d';
+import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101d';
 
 let tournaments = loadAll();
 const app = document.getElementById('app');
