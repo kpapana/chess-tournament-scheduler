@@ -344,16 +344,16 @@ function viewStandings(t) {
       <table>
         <thead><tr>
           <th class="num">#</th><th>Player</th><th class="num">Pts</th>
-          ${tbCols.map((k) => `<th class="num" title="${labels[k][1]}">${labels[k][0]}</th>`).join('')}
+          ${tbCols.map((k) => `<th class="num${k === 'buchholzCut1' ? ' hide-sm' : ''}" title="${labels[k][1]}">${labels[k][0]}</th>`).join('')}
           <th class="num">W-D-L</th><th class="num hide-sm">Games</th>
         </tr></thead>
         <tbody>
           ${rows.map((r) => `
             <tr class="clickable ${r.player.withdrawn ? 'withdrawn' : ''}" data-href="#/t/${t.id}/cards/${r.player.id}">
               <td class="num">${r.rank}</td>
-              <td>${esc(r.player.name)}${r.player.withdrawn ? ' <span class="muted small">(withdrawn)</span>' : ''}</td>
+              <td class="wrap">${esc(r.player.name)}${r.player.withdrawn ? ' <span class="muted small">(withdrawn)</span>' : ''}</td>
               <td class="num"><strong>${pts(r.score) || '0'}</strong></td>
-              ${tbCols.map((k) => `<td class="num">${tb(r[k])}</td>`).join('')}
+              ${tbCols.map((k) => `<td class="num${k === 'buchholzCut1' ? ' hide-sm' : ''}">${tb(r[k])}</td>`).join('')}
               <td class="num">${r.wins}-${r.draws}-${r.losses}</td>
               <td class="num hide-sm">${r.wins + r.draws + r.losses}${r.byes ? ` +${r.byes} bye` : ''}</td>
             </tr>`).join('')}
@@ -387,8 +387,8 @@ function viewCards(t, playerId) {
       <tr>
         <td class="num">${h.round}</td>
         <td>${h.color === 'W' ? '♔ W' : '♚ B'}</td>
-        <td><a href="#/t/${t.id}/cards/${h.opponent}">${esc(opp?.name)}</a> <span class="muted small">(#${rankOf.get(h.opponent)}, ${pts(stats.get(h.opponent).score) || '0'})</span></td>
-        <td class="num">${shown}</td>
+        <td class="wrap"><a href="#/t/${t.id}/cards/${h.opponent}">${esc(opp?.name)}</a> <span class="muted small">(#${rankOf.get(h.opponent)}, ${pts(stats.get(h.opponent).score) || '0'})</span></td>
+        <td class="num wrap">${shown}</td>
         <td class="num">${pts(h.total) || '0'}</td>
       </tr>`;
   }).join('');
@@ -408,7 +408,7 @@ function viewCards(t, playerId) {
     </div>
     <div class="table-wrap card" style="padding:0">
       <table>
-        <thead><tr><th class="num">Rd</th><th>Color</th><th>Opponent</th><th class="num">Result</th><th class="num">Total</th></tr></thead>
+        <thead><tr><th class="num">Rd</th><th>Col.</th><th>Opponent</th><th class="num">Result</th><th class="num">Total</th></tr></thead>
         <tbody>${lines || `<tr><td colspan="5" class="empty">No games yet.</td></tr>`}</tbody>
       </table>
     </div>`;
@@ -423,14 +423,14 @@ function viewPlayers(t) {
     <div class="card" style="padding:0">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Player</th><th class="num">Rating</th><th class="num">Pts</th><th class="no-print"></th></tr></thead>
+          <thead><tr><th>Player</th><th class="num hide-sm">Rating</th><th class="num">Pts</th><th class="no-print"></th></tr></thead>
           <tbody>
             ${list.map((p) => `
               <tr class="${p.withdrawn ? 'withdrawn' : ''}">
-                <td>${esc(p.name)}${p.withdrawn ? ' <span class="muted small">(withdrawn)</span>' : ''}</td>
-                <td class="num">${p.rating ?? '–'}</td>
+                <td class="wrap">${esc(p.name)}${p.withdrawn ? ' <span class="muted small">(withdrawn)</span>' : ''}${p.rating ? `<div class="muted small show-sm">${p.rating}</div>` : ''}</td>
+                <td class="num hide-sm">${p.rating ?? '–'}</td>
                 <td class="num">${pts(stats.get(p.id).score) || '0'}</td>
-                <td class="num no-print">
+                <td class="num no-print actions">
                   <button class="ghost" data-action="edit-player" data-pid="${p.id}" title="Edit">Edit</button>
                   ${started
                     ? `<button class="ghost" data-action="toggle-withdraw" data-pid="${p.id}">${p.withdrawn ? 'Reinstate' : 'Withdraw'}</button>`
