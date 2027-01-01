@@ -19,7 +19,7 @@ const pts = (n) => {
   const half = n - whole >= 0.5;
   return half ? `${whole ? whole : ''}½` : String(whole);
 };
-const tb = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+const tb = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2)));
 const byId = (id) => tournaments.find((t) => t.id === id);
 const playerName = (t, id) => t.players.find((p) => p.id === id)?.name ?? '?';
 
@@ -114,7 +114,7 @@ function renderNew() {
     <form id="new-form" class="card" autocomplete="off">
       <div class="field">
         <label for="f-name">Name</label>
-        <input id="f-name" name="name" required placeholder="Club championship ${new Date().getFullYear()}" />
+        <input id="f-name" name="tname" required placeholder="Club championship ${new Date().getFullYear()}" />
       </div>
       <div class="grid2">
         <div class="field">
@@ -153,10 +153,10 @@ function renderNew() {
 
   const form = document.getElementById('new-form');
   const update = () => {
-    const players = parsePlayerLines(form.players.value);
+    const players = parsePlayerLines(form.elements.namedItem('players').value);
     const n = players.length;
-    const format = form.format.value;
-    const roundsInput = form.rounds;
+    const format = form.elements.namedItem('format').value;
+    const roundsInput = form.elements.namedItem('rounds');
     const hint = document.getElementById('rounds-hint');
     const phint = document.getElementById('players-hint');
     const names = players.map((p) => p.name.toLowerCase());
@@ -190,13 +190,13 @@ function renderNew() {
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const players = parsePlayerLines(form.players.value);
+    const players = parsePlayerLines(form.elements.namedItem('players').value);
     if (players.length < 2) return alert('Add at least 2 players.');
     const t = createTournament({
-      name: form.name.value,
-      format: form.format.value,
-      rounds: Number(form.rounds.value) || 1,
-      byePoints: Number(form.byePoints.value),
+      name: form.elements.namedItem('tname').value,
+      format: form.elements.namedItem('format').value,
+      rounds: Number(form.elements.namedItem('rounds').value) || 1,
+      byePoints: Number(form.elements.namedItem('byePoints').value),
       players,
     });
     tournaments.push(t);
@@ -443,7 +443,7 @@ function viewPlayers(t) {
     </div>
     ${canAdd ? `
       <form id="add-player" class="card row no-print" autocomplete="off">
-        <input class="grow" name="name" placeholder="New player name" required style="flex:2;min-width:140px" />
+        <input class="grow" name="pname" placeholder="New player name" required style="flex:2;min-width:140px" />
         <input name="rating" type="number" placeholder="Rating" inputmode="numeric" style="width:110px;flex:0 0 110px" />
         <button class="primary" type="submit">Add</button>
       </form>
@@ -589,8 +589,8 @@ document.addEventListener('submit', (e) => {
   const t = currentTournament();
   const f = e.target;
   try {
-    const rating = f.rating.value ? Number(f.rating.value) : null;
-    const p = addPlayer(t, f.name.value, rating);
+    const rating = f.elements.namedItem('rating').value ? Number(f.elements.namedItem('rating').value) : null;
+    const p = addPlayer(t, f.elements.namedItem('pname').value, rating);
     commit(t, `${p.name} added`);
   } catch (err) {
     alert(err.message);
