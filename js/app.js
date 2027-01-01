@@ -2,10 +2,10 @@ import {
   createTournament, parsePlayerLines, pairNextRound, setResult, standings, computeStats,
   tournamentStatus, canPairNextRound, isRoundComplete, isGameDone, removeLastRound, addPlayer,
   removePlayer, setWithdrawn, parseImport, roundRobinRoundCount, tiebreakOrder,
-  isRoundRobin, currentRoundNumber, scheduleRoundRobin,
+  isRoundRobin, currentRoundNumber, scheduleRoundRobin, swapColors,
   RESULT, RESULT_LABEL, FORMAT, FORMAT_LABEL,
-} from './logic.js?v=20270101g';
-import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101g';
+} from './logic.js?v=20270101h';
+import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101h';
 
 let tournaments = loadAll();
 const app = document.getElementById('app');
@@ -298,11 +298,11 @@ function viewRounds(t, selected) {
         </div>
         ${r.games.map((g) => g.black == null
           ? `<div class="sched-line"><span class="grow">${esc(playerName(t, g.white))}</span><span class="muted small">${g.result === RESULT.NONE ? 'No game' : 'Bye'}</span></div>`
-          : `<div class="sched-line"><span class="grow">${esc(playerName(t, g.white))} <span class="muted">–</span> ${esc(playerName(t, g.black))}</span><span class="result-text">${g.result ? esc(RESULT_LABEL[g.result]) : '<span class="muted small">to play</span>'}</span></div>`).join('')}
+          : `<div class="sched-line"><span class="grow"><span class="tag w" title="White">W</span> ${esc(playerName(t, g.white))} <span class="muted">vs</span> <span class="tag b" title="Black">B</span> ${esc(playerName(t, g.black))}</span><span class="result-text">${g.result ? esc(RESULT_LABEL[g.result]) : '<span class="muted small">to play</span>'}</span></div>`).join('')}
       </div>`).join('');
     return `
       <div class="chips no-print">${chips}</div>
-      <div class="muted small" style="margin-bottom:8px">Every round at a glance. White is named first. Tap a round to enter its results.</div>
+      <div class="muted small" style="margin-bottom:8px">Every round at a glance. W plays White, B plays Black. Tap a round to enter its results.</div>
       ${list}`;
   }
 
@@ -326,6 +326,7 @@ function viewRounds(t, selected) {
         <option value="">More…</option>
         <option value="${RESULT.WHITE_FORFEIT}" ${r === RESULT.WHITE_FORFEIT ? 'selected' : ''}>1-0 forfeit</option>
         <option value="${RESULT.BLACK_FORFEIT}" ${r === RESULT.BLACK_FORFEIT ? 'selected' : ''}>0-1 forfeit</option>
+        <option value="swap">Swap colors</option>
         <option value="clear">Clear result</option>
       </select>`;
     return `
@@ -333,9 +334,9 @@ function viewRounds(t, selected) {
         <div class="board-no">${g.board}</div>
         <div>
           <div class="players">
-            <div class="pl"><span class="piece" title="White">♔</span> <span class="name">${esc(playerName(t, g.white))}</span> <span class="pts">(${pts(before.get(g.white)?.score) || '0'})</span></div>
+            <div class="pl"><span class="tag w">White</span><br><span class="name">${esc(playerName(t, g.white))}</span> <span class="pts">(${pts(before.get(g.white)?.score) || '0'})</span></div>
             <div class="vs result-text">${r ? esc(RESULT_LABEL[r]) : 'vs'}</div>
-            <div class="pl black"><span class="pts">(${pts(before.get(g.black)?.score) || '0'})</span> <span class="name">${esc(playerName(t, g.black))}</span> <span class="piece" title="Black">♚</span></div>
+            <div class="pl black"><span class="tag b">Black</span><br><span class="pts">(${pts(before.get(g.black)?.score) || '0'})</span> <span class="name">${esc(playerName(t, g.black))}</span></div>
           </div>
           <div class="results no-print">${quick}${more}</div>
         </div>
@@ -352,7 +353,7 @@ function viewRounds(t, selected) {
         <strong>Round ${round.number} of ${t.totalRounds}</strong>
         <span class="muted small">${complete ? 'All results in' : `${done} of ${real.length} results entered`}</span>
       </div>
-      <div class="muted small" style="margin:4px 0 8px">White is on the left, Black on the right. Numbers in brackets are points from earlier rounds.</div>
+      <div class="muted small" style="margin:4px 0 8px">Numbers in brackets are points from earlier rounds. If the players swap colors at the board, use More… › Swap colors.</div>
       ${games}
     </div>
     <div class="row no-print">
@@ -369,7 +370,7 @@ function viewRounds(t, selected) {
         <strong>Round ${round.number}</strong>
         <span class="muted small">${complete ? 'All results in' : `${done} of ${real.length} results entered`}</span>
       </div>
-      <div class="muted small" style="margin:4px 0 8px">White is on the left, Black on the right. Numbers in brackets are points before this round.</div>
+      <div class="muted small" style="margin:4px 0 8px">Numbers in brackets are points before this round. If the players swap colors at the board, use More… › Swap colors.</div>
       ${games}
     </div>
     <div class="row no-print">
@@ -432,7 +433,7 @@ function viewCards(t, playerId) {
     return `
       <tr>
         <td class="num">${h.round}</td>
-        <td>${h.color === 'W' ? '♔ W' : '♚ B'}</td>
+        <td>${h.color === 'W' ? '<span class="tag w">White</span>' : '<span class="tag b">Black</span>'}</td>
         <td class="wrap"><a href="#/t/${t.id}/cards/${h.opponent}">${esc(opp?.name)}</a> <span class="muted small">(#${rankOf.get(h.opponent)}, ${pts(stats.get(h.opponent).score) || '0'})</span></td>
         <td class="num wrap">${shown}</td>
         <td class="num">${pts(h.total) || '0'}</td>
@@ -629,7 +630,11 @@ document.addEventListener('change', (e) => {
   if (el.id === 'import-file') return handleImport(el);
   const action = el.dataset?.action;
   const t = currentTournament();
-  if (action === 'result-select' && el.value) {
+  if (action === 'result-select' && el.value === 'swap') {
+    const round = Number(el.dataset.round);
+    swapColors(t, round, el.dataset.game);
+    commit(t, 'Colors swapped');
+  } else if (action === 'result-select' && el.value) {
     const round = Number(el.dataset.round);
     setResult(t, round, el.dataset.game, el.value === 'clear' ? null : el.value);
     commit(t, isRoundComplete(t.rounds[round - 1]) ? `Round ${round} complete` : '');

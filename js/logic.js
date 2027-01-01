@@ -525,6 +525,17 @@ export function setResult(t, roundNumber, gameId, result) {
   t.updatedAt = new Date().toISOString();
 }
 
+// The players swapped colors at the board: record who really had White.
+const FLIP = { '1-0': '0-1', '0-1': '1-0', '+/-': '-/+', '-/+': '+/-' };
+export function swapColors(t, roundNumber, gameId) {
+  const round = t.rounds.find((r) => r.number === roundNumber);
+  const game = round?.games.find((g) => g.id === gameId);
+  if (!game || game.black == null) throw new Error('No such game');
+  [game.white, game.black] = [game.black, game.white];
+  if (game.result && FLIP[game.result]) game.result = FLIP[game.result];
+  t.updatedAt = new Date().toISOString();
+}
+
 export function removeLastRound(t) {
   if (isRoundRobin(t)) {
     // Round robin rounds come as one schedule: remove them all.

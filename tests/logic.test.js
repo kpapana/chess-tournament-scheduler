@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createTournament, pairNextRound, setResult, standings, computeStats, tournamentStatus,
   canPairNextRound, roundRobinSchedule, parsePlayerLines, setWithdrawn, addPlayer,
-  removeLastRound, parseImport, scheduleRoundRobin, RESULT, FORMAT,
+  removeLastRound, parseImport, scheduleRoundRobin, swapColors, RESULT, FORMAT,
 } from '../js/logic.js';
 
 // Small deterministic PRNG so failures are reproducible.
@@ -268,4 +268,20 @@ test('export/import round trip', () => {
   assert.equal(back.length, 1);
   assert.deepEqual(back[0], t);
   assert.throws(() => parseImport('{"foo":1}'));
+});
+
+test('swapping colors moves White and Black and keeps the winner', () => {
+  const t = createTournament({ name: 's', rounds: 1, players: makePlayers(2) });
+  pairNextRound(t);
+  const g = t.rounds[0].games[0];
+  const [w, b] = [g.white, g.black];
+  setResult(t, 1, g.id, RESULT.WHITE);
+  swapColors(t, 1, g.id);
+  assert.equal(g.white, b);
+  assert.equal(g.black, w);
+  assert.equal(g.result, RESULT.BLACK, 'the same player still won');
+  const stats = computeStats(t);
+  assert.equal(stats.get(w).score, 1);
+  assert.equal(stats.get(w).blacks, 1);
+  assert.equal(stats.get(b).whites, 1);
 });
