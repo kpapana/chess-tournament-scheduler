@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createTournament, pairNextRound, setResult, standings, computeStats, tournamentStatus,
   canPairNextRound, roundRobinSchedule, parsePlayerLines, setWithdrawn, addPlayer,
-  removeLastRound, parseImport, RESULT, FORMAT,
+  removeLastRound, parseImport, scheduleRoundRobin, RESULT, FORMAT,
 } from '../js/logic.js';
 
 // Small deterministic PRNG so failures are reproducible.
@@ -130,19 +130,52 @@ test('round robin: everyone meets everyone once, colors balanced', () => {
   }
 });
 
+test('round robin: all rounds are created up front and results can come in any order', () => {
+  const t = createTournament({ name: 'rr', format: FORMAT.ROUND_ROBIN, players: makePlayers(5) });
+  assert.equal(t.totalRounds, 5);
+  assert.ok(canPairNextRound(t).ok);
+  pairNextRound(t);
+  assert.equal(t.rounds.length, 5);
+  for (const r of t.rounds) checkRound(t, r);
+  assert.equal(canPairNextRound(t).ok, false);
+  assert.throws(() => pairNextRound(t));
+  // Enter round 3 before round 1.
+  for (const g of t.rounds[2].games) if (g.black) setResult(t, 3, g.id, RESULT.DRAW);
+  assert.equal(tournamentStatus(t).code, 'round');
+  assert.match(tournamentStatus(t).label, /2 of 10 games played · round 1 of 5 is next/);
+  for (const r of t.rounds) for (const g of r.games) if (g.black && !g.result) setResult(t, r.number, g.id, RESULT.WHITE);
+  assert.equal(tournamentStatus(t).code, 'done');
+  // Reset removes the whole schedule.
+  removeLastRound(t);
+  assert.equal(t.rounds.length, 0);
+});
+
 test('double round robin reverses colors in the second cycle', () => {
   const t = createTournament({ name: 'd', format: FORMAT.DOUBLE_ROUND_ROBIN, players: makePlayers(4) });
   assert.equal(t.totalRounds, 6);
+  pairNextRound(t);
+  assert.equal(t.rounds.length, 6);
   const rand = rng(7);
-  for (let r = 0; r < 6; r++) {
-    checkRound(t, pairNextRound(t));
-    playRandom(t, rand);
+  for (const r of t.rounds) {
+    checkRound(t, r);
+    for (const g of r.games) if (g.black) setResult(t, r.number, g.id, rand() < 0.5 ? RESULT.WHITE : RESULT.BLACK);
   }
   for (const s of computeStats(t).values()) {
     assert.equal(s.whites, 3);
     assert.equal(s.blacks, 3);
     assert.equal(new Set(s.opponents).size, 3);
   }
+});
+
+test('old saved round robins get their missing rounds filled in', () => {
+  const t = createTournament({ name: 'old', format: FORMAT.ROUND_ROBIN, players: makePlayers(4) });
+  pairNextRound(t);
+  t.rounds = t.rounds.slice(0, 1); // what the previous version stored after round 1
+  const keep = t.rounds[0].games.map((g) => g.id);
+  assert.equal(scheduleRoundRobin(t), true);
+  assert.equal(t.rounds.length, 3);
+  assert.deepEqual(t.rounds[0].games.map((g) => g.id), keep);
+  assert.equal(scheduleRoundRobin(t), false);
 });
 
 test('standings: points, Buchholz and Sonneborn-Berger', () => {
@@ -196,15 +229,36 @@ test('withdrawn players are skipped in Swiss; late entries join', () => {
   assert.ok(!r2.games.some((g) => g.white === t.players[0].id || g.black === t.players[0].id));
 });
 
-test('withdrawn player forfeits remaining round robin games', () => {
+test('round robin withdrawal forfeits only unplayed games, and reinstating undoes it', () => {
   const t = createTournament({ name: 'rr', format: FORMAT.ROUND_ROBIN, players: makePlayers(4) });
   pairNextRound(t);
-  playRandom(t, rng(1));
+  for (const g of t.rounds[0].games) setResult(t, 1, g.id, RESULT.DRAW);
   const gone = t.players[1].id;
   setWithdrawn(t, gone, true);
-  const r2 = pairNextRound(t);
-  const g = r2.games.find((x) => x.white === gone || x.black === gone);
-  assert.equal(g.result, g.white === gone ? RESULT.BLACK_FORFEIT : RESULT.WHITE_FORFEIT);
+  const played = t.rounds[0].games.find((x) => x.white === gone || x.black === gone);
+  assert.equal(played.result, RESULT.DRAW, 'played game keeps its result');
+  for (const r of t.rounds.slice(1)) {
+    const g = r.games.find((x) => x.white === gone || x.black === gone);
+    assert.equal(g.result, g.white === gone ? RESULT.BLACK_FORFEIT : RESULT.WHITE_FORFEIT);
+  }
+  setWithdrawn(t, gone, false);
+  for (const r of t.rounds.slice(1)) {
+    const g = r.games.find((x) => x.white === gone || x.black === gone);
+    assert.equal(g.result, null, 'forfeit undone on reinstatement');
+  }
+});
+
+test('round robin: two withdrawn players score nothing against each other', () => {
+  const t = createTournament({ name: 'rr', format: FORMAT.ROUND_ROBIN, players: makePlayers(4) });
+  pairNextRound(t);
+  const [a, b] = [t.players[0].id, t.players[1].id];
+  setWithdrawn(t, a, true);
+  setWithdrawn(t, b, true);
+  const g = t.rounds.flatMap((r) => r.games).find((x) => [x.white, x.black].includes(a) && [x.white, x.black].includes(b));
+  assert.equal(g.result, RESULT.DRAW_FORFEIT);
+  const stats = computeStats(t);
+  assert.equal(stats.get(a).score, 0);
+  assert.equal(stats.get(b).score, 0);
 });
 
 test('export/import round trip', () => {

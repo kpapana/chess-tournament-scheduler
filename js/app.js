@@ -2,9 +2,10 @@ import {
   createTournament, parsePlayerLines, pairNextRound, setResult, standings, computeStats,
   tournamentStatus, canPairNextRound, isRoundComplete, isGameDone, removeLastRound, addPlayer,
   removePlayer, setWithdrawn, parseImport, roundRobinRoundCount, tiebreakOrder,
+  isRoundRobin, currentRoundNumber, scheduleRoundRobin,
   RESULT, RESULT_LABEL, FORMAT, FORMAT_LABEL,
-} from './logic.js?v=20270101d';
-import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101d';
+} from './logic.js?v=20270101e';
+import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101e';
 
 let tournaments = loadAll();
 const app = document.getElementById('app');
@@ -56,6 +57,8 @@ function route() {
       location.hash = '#/';
       return;
     }
+    // Round robins saved by an older version only had the rounds paired so far.
+    if (isRoundRobin(t) && t.rounds.length && scheduleRoundRobin(t)) persist();
     return renderTournament(t, parts[2] || 'rounds', parts[3]);
   }
   renderHome();
@@ -241,7 +244,7 @@ function renderTournament(t, tab, arg) {
     </div>
     <div class="card status-card ${status.code} row spread" style="margin-top:12px">
       <span class="grow">${esc(status.label)}</span>
-      ${canPairNextRound(t).ok ? `<button class="primary no-print" data-action="pair">Pair round ${t.rounds.length + 1}</button>` : ''}
+      ${canPairNextRound(t).ok ? `<button class="primary no-print" data-action="pair">${isRoundRobin(t) ? 'Create schedule' : `Pair round ${t.rounds.length + 1}`}</button>` : ''}
     </div>
     <nav class="tabs">
       ${tabs.map(([k, label]) => `<a href="#/t/${t.id}/${k}" class="${k === tab || (tab === 'rounds' && k === 'rounds') ? 'active' : ''}">${label}</a>`).join('')}
@@ -253,16 +256,21 @@ function renderTournament(t, tab, arg) {
 function viewRounds(t, selected) {
   const stats = computeStats(t);
   const can = canPairNextRound(t);
+  const rr = isRoundRobin(t);
   const current = t.rounds.length;
-  const show = selected && selected >= 1 && selected <= current ? selected : current;
+  const fallback = rr ? currentRoundNumber(t) || current : current;
+  const show = selected && selected >= 1 && selected <= current ? selected : fallback;
   const nextBtn = can.ok
-    ? `<button class="primary" data-action="pair">Pair round ${current + 1}</button>`
+    ? `<button class="primary" data-action="pair">${rr ? `Create all ${t.totalRounds} rounds` : `Pair round ${current + 1}`}</button>`
     : '';
 
   if (!current) {
+    const intro = rr
+      ? `${t.players.length} players are entered. Creating the schedule makes all ${t.totalRounds} rounds at once, and you can enter results in any order. Check the <a href="#/t/${t.id}/players">Players</a> tab first, because players can't be added once it starts.`
+      : `${t.players.length} players are entered. Check the <a href="#/t/${t.id}/players">Players</a> tab, then pair round 1.`;
     return `
       <div class="card stack">
-        <div>${t.players.length} players are entered. Check the <a href="#/t/${t.id}/players">Players</a> tab, then pair round 1.</div>
+        <div>${intro}</div>
         <div class="row">${nextBtn || `<span class="muted">${esc(can.reason)}</span>`}</div>
       </div>`;
   }
@@ -316,6 +324,25 @@ function viewRounds(t, selected) {
   }).join('');
 
   const complete = isRoundComplete(round);
+  if (rr) {
+    const finished = tournamentStatus(t).code === 'done';
+    return `
+    <div class="chips no-print">${chips}</div>
+    <div class="card">
+      <div class="row spread">
+        <strong>Round ${round.number} of ${t.totalRounds}</strong>
+        <span class="muted small">${complete ? 'All results in' : `${done} of ${real.length} results entered`}</span>
+      </div>
+      <div class="muted small" style="margin:4px 0 8px">White is on the left, Black on the right. Numbers in brackets are points from earlier rounds.</div>
+      ${games}
+    </div>
+    <div class="row no-print">
+      ${show < current ? `<a class="btn" href="#/t/${t.id}/rounds/${show + 1}">Round ${show + 1} ›</a>` : ''}
+      ${finished ? `<a class="btn primary" href="#/t/${t.id}/standings">See final standings</a>` : ''}
+      <button class="danger" data-action="undo-round">Reset schedule</button>
+    </div>`;
+  }
+
   return `
     <div class="chips no-print">${chips}</div>
     <div class="card">
@@ -382,7 +409,7 @@ function viewCards(t, playerId) {
       return `<tr><td class="num">${h.round}</td><td>–</td><td class="muted">${h.result === RESULT.NONE ? 'No game' : 'Bye'}</td><td class="num">${h.result === RESULT.NONE ? '0' : pts(h.points) || '0'}</td><td class="num">${pts(h.total) || '0'}</td></tr>`;
     }
     const opp = t.players.find((p) => p.id === h.opponent);
-    const shown = h.points == null ? '<span class="muted">pending</span>' : `<span class="${resultClass(h.points)}">${h.points === 1 ? 'Win' : h.points === 0.5 ? 'Draw' : 'Loss'}</span>${[RESULT.WHITE_FORFEIT, RESULT.BLACK_FORFEIT].includes(h.result) ? ' <span class="muted small">(forfeit)</span>' : ''}`;
+    const shown = h.points == null ? `<span class="muted">${isRoundRobin(t) ? 'to play' : 'pending'}</span>` : `<span class="${resultClass(h.points)}">${h.points === 1 ? 'Win' : h.points === 0.5 ? 'Draw' : 'Loss'}</span>${[RESULT.WHITE_FORFEIT, RESULT.BLACK_FORFEIT].includes(h.result) ? ' <span class="muted small">(forfeit)</span>' : ''}${h.result === RESULT.DRAW_FORFEIT ? ' <span class="muted small">(not played)</span>' : ''}`;
     return `
       <tr>
         <td class="num">${h.round}</td>
@@ -487,7 +514,7 @@ document.addEventListener('click', (e) => {
     case 'pair': {
       try {
         const round = pairNextRound(t);
-        commit(t, `Round ${round.number} paired`);
+        commit(t, isRoundRobin(t) ? `All ${t.rounds.length} rounds created` : `Round ${round.number} paired`);
         location.hash = `#/t/${t.id}/rounds/${round.number}`;
       } catch (err) {
         alert(err.message);
@@ -504,6 +531,15 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'undo-round': {
+      if (isRoundRobin(t)) {
+        const entered = t.rounds.flatMap((r) => r.games).filter((g) => g.black != null && g.result).length;
+        if (confirm(`Reset the schedule? All ${t.rounds.length} rounds${entered ? ` and ${entered} entered result(s)` : ''} will be removed, and you can add or remove players again.`)) {
+          removeLastRound(t);
+          commit(t, 'Schedule reset');
+          location.hash = `#/t/${t.id}/rounds`;
+        }
+        break;
+      }
       const last = t.rounds[t.rounds.length - 1];
       const entered = last.games.filter((g) => g.black != null && g.result).length;
       const msg = entered

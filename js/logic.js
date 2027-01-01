@@ -6,6 +6,7 @@ export const RESULT = {
   BLACK: '0-1',
   WHITE_FORFEIT: '+/-', // white wins by forfeit
   BLACK_FORFEIT: '-/+', // black wins by forfeit
+  DRAW_FORFEIT: '0-0', // both withdrawn: no points for either
   BYE: 'bye',
   NONE: 'none', // no game (withdrawn player's round-robin bye)
 };
@@ -16,6 +17,7 @@ export const RESULT_LABEL = {
   '0-1': '0-1',
   '+/-': '1-0 (forfeit)',
   '-/+': '0-1 (forfeit)',
+  '0-0': '0-0 (not played)',
   bye: 'Bye',
   none: 'No game',
 };
@@ -27,6 +29,7 @@ const POINTS = {
   '0-1': [0, 1],
   '+/-': [1, 0],
   '-/+': [0, 1],
+  '0-0': [0, 0],
 };
 
 export const FORMAT = {
@@ -148,17 +151,19 @@ export function computeStats(t) {
       }
       w.opponents.push(g.black);
       b.opponents.push(g.white);
-      w.colors.push('W');
-      b.colors.push('B');
-      w.whites += 1;
-      b.blacks += 1;
       const pts = gamePoints(g, t.byePoints);
+      if (pts) {
+        w.colors.push('W');
+        b.colors.push('B');
+        w.whites += 1;
+        b.blacks += 1;
+      }
       w.history.push({ round: round.number, opponent: g.black, color: 'W', result: g.result ?? null, points: pts ? pts.white : null });
       b.history.push({ round: round.number, opponent: g.white, color: 'B', result: g.result ?? null, points: pts ? pts.black : null });
       if (pts) {
         w.score += pts.white;
         b.score += pts.black;
-        for (const [s, mine] of [[w, pts.white], [b, pts.black]]) {
+        if (g.result !== RESULT.DRAW_FORFEIT) for (const [s, mine] of [[w, pts.white], [b, pts.black]]) {
           if (mine === 1) s.wins += 1;
           else if (mine === 0.5) s.draws += 1;
           else s.losses += 1;
@@ -222,9 +227,26 @@ export function standings(t) {
 
 // ---------- Status ----------
 
+export function isRoundRobin(t) {
+  return t.format !== FORMAT.SWISS;
+}
+
+// First round that still has games without a result (round robin), or null.
+export function currentRoundNumber(t) {
+  const r = t.rounds.find((x) => !isRoundComplete(x));
+  return r ? r.number : null;
+}
+
 export function tournamentStatus(t) {
   const last = t.rounds[t.rounds.length - 1];
   if (!last) return { code: 'setup', label: 'Not started' };
+  if (isRoundRobin(t)) {
+    const games = t.rounds.flatMap((r) => r.games.filter((g) => g.black != null));
+    const done = games.filter(isGameDone).length;
+    if (done === games.length) return { code: 'done', label: 'Finished' };
+    const cur = currentRoundNumber(t);
+    return { code: 'round', label: `${done} of ${games.length} games played · round ${cur} of ${t.totalRounds} is next` };
+  }
   const real = last.games.filter((g) => g.black != null);
   const done = real.filter(isGameDone).length;
   if (!isRoundComplete(last)) {
@@ -235,6 +257,11 @@ export function tournamentStatus(t) {
 }
 
 export function canPairNextRound(t) {
+  if (isRoundRobin(t)) {
+    if (t.rounds.length) return { ok: false, reason: 'All rounds are already scheduled.' };
+    if (t.players.filter((p) => !p.withdrawn).length < 2) return { ok: false, reason: 'You need at least 2 active players.' };
+    return { ok: true };
+  }
   const last = t.rounds[t.rounds.length - 1];
   if (last && !isRoundComplete(last)) return { ok: false, reason: 'Enter all results for the current round first.' };
   if (t.rounds.length >= t.totalRounds) return { ok: false, reason: 'All rounds have been played.' };
@@ -248,8 +275,12 @@ export function canPairNextRound(t) {
 export function pairNextRound(t) {
   const check = canPairNextRound(t);
   if (!check.ok) throw new Error(check.reason);
+  if (isRoundRobin(t)) {
+    scheduleRoundRobin(t);
+    return t.rounds[0];
+  }
   const number = t.rounds.length + 1;
-  const games = t.format === FORMAT.SWISS ? pairSwiss(t) : pairRoundRobin(t, number);
+  const games = pairSwiss(t);
   const round = { number, games: games.map((g, i) => ({ id: uid(), board: i + 1, ...g })), createdAt: new Date().toISOString() };
   t.rounds.push(round);
   t.updatedAt = new Date().toISOString();
@@ -421,22 +452,64 @@ export function roundRobinSchedule(playerIds, double = false) {
   });
 }
 
-function pairRoundRobin(t, number) {
+// Round robin: create every round up front from the Berger-style schedule.
+// Also fills in rounds missing from tournaments saved by older versions.
+export function scheduleRoundRobin(t) {
+  if (!isRoundRobin(t)) return false;
   if (!t.schedule) {
     const ids = seededPlayers(t).map((p) => p.id);
     t.schedule = roundRobinSchedule(ids, t.format === FORMAT.DOUBLE_ROUND_ROBIN);
-    t.totalRounds = t.schedule.length;
   }
+  t.totalRounds = t.schedule.length;
+  let added = false;
   const withdrawn = new Set(t.players.filter((p) => p.withdrawn).map((p) => p.id));
-  return t.schedule[number - 1].map(([white, black]) => {
-    if (black == null) return { white, black: null, result: withdrawn.has(white) ? RESULT.NONE : RESULT.BYE };
-    // A withdrawn player forfeits their remaining games.
-    let result = null;
-    if (withdrawn.has(white) && withdrawn.has(black)) result = RESULT.DRAW;
-    else if (withdrawn.has(white)) result = RESULT.BLACK_FORFEIT;
-    else if (withdrawn.has(black)) result = RESULT.WHITE_FORFEIT;
-    return { white, black, result };
-  });
+  for (let i = t.rounds.length; i < t.schedule.length; i++) {
+    const games = t.schedule[i].map(([white, black], b) => ({ id: uid(), board: b + 1, white, black, result: black == null ? RESULT.BYE : null }));
+    const round = { number: i + 1, games, createdAt: new Date().toISOString() };
+    t.rounds.push(round);
+    added = true;
+  }
+  for (const id of withdrawn) applyWithdrawalForfeits(t, id);
+  if (added) t.updatedAt = new Date().toISOString();
+  return added;
+}
+
+// A withdrawn round-robin player forfeits every game that has no result yet.
+// Those games are marked `auto` so reinstating the player can undo them.
+function applyWithdrawalForfeits(t, playerId) {
+  const withdrawn = new Set(t.players.filter((p) => p.withdrawn).map((p) => p.id));
+  for (const r of t.rounds) {
+    for (const g of r.games) {
+      if (g.white !== playerId && g.black !== playerId) continue;
+      if (g.black == null) {
+        if (g.result === RESULT.BYE) { g.result = RESULT.NONE; g.auto = true; }
+        continue;
+      }
+      if (g.result != null && !g.auto) continue; // a real result stands
+      const other = g.white === playerId ? g.black : g.white;
+      if (withdrawn.has(other)) g.result = RESULT.DRAW_FORFEIT;
+      else g.result = g.white === playerId ? RESULT.BLACK_FORFEIT : RESULT.WHITE_FORFEIT;
+      g.auto = true;
+    }
+  }
+}
+
+function undoWithdrawalForfeits(t, playerId) {
+  const withdrawn = new Set(t.players.filter((p) => p.withdrawn).map((p) => p.id));
+  for (const r of t.rounds) {
+    for (const g of r.games) {
+      if (!g.auto || (g.white !== playerId && g.black !== playerId)) continue;
+      if (g.black == null) { g.result = RESULT.BYE; delete g.auto; continue; }
+      const other = g.white === playerId ? g.black : g.white;
+      if (withdrawn.has(other)) {
+        // The opponent is still withdrawn: this player now wins by forfeit.
+        g.result = g.white === playerId ? RESULT.WHITE_FORFEIT : RESULT.BLACK_FORFEIT;
+      } else {
+        g.result = null;
+        delete g.auto;
+      }
+    }
+  }
 }
 
 // ---------- Editing ----------
@@ -448,11 +521,18 @@ export function setResult(t, roundNumber, gameId, result) {
   if (!game || game.black == null) throw new Error('No such game');
   if (result != null && !POINTS[result]) throw new Error('Unknown result');
   game.result = result;
+  delete game.auto;
   t.updatedAt = new Date().toISOString();
 }
 
 export function removeLastRound(t) {
-  t.rounds.pop();
+  if (isRoundRobin(t)) {
+    // Round robin rounds come as one schedule: remove them all.
+    t.rounds = [];
+    t.schedule = null;
+  } else {
+    t.rounds.pop();
+  }
   t.updatedAt = new Date().toISOString();
 }
 
@@ -475,7 +555,12 @@ export function removePlayer(t, playerId) {
 
 export function setWithdrawn(t, playerId, withdrawn) {
   const p = t.players.find((x) => x.id === playerId);
-  if (p) p.withdrawn = Boolean(withdrawn);
+  if (!p) return;
+  p.withdrawn = Boolean(withdrawn);
+  if (isRoundRobin(t) && t.rounds.length) {
+    if (p.withdrawn) applyWithdrawalForfeits(t, playerId);
+    else undoWithdrawalForfeits(t, playerId);
+  }
   t.updatedAt = new Date().toISOString();
 }
 
