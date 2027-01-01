@@ -4,8 +4,8 @@ import {
   removePlayer, setWithdrawn, parseImport, roundRobinRoundCount, tiebreakOrder,
   isRoundRobin, currentRoundNumber, scheduleRoundRobin,
   RESULT, RESULT_LABEL, FORMAT, FORMAT_LABEL,
-} from './logic.js?v=20270101f';
-import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101f';
+} from './logic.js?v=20270101g';
+import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101g';
 
 let tournaments = loadAll();
 const app = document.getElementById('app');
@@ -38,7 +38,7 @@ function toast(msg) {
 
 function statusBadge(t) {
   const s = tournamentStatus(t);
-  const short = { setup: 'Not started', round: `Round ${t.rounds.length} in progress`, ready: `Round ${t.rounds.length + 1} to pair`, done: 'Finished' }[s.code];
+  const short = { setup: 'Not started', round: isRoundRobin(t) ? `Round ${currentRoundNumber(t)} next` : `Round ${t.rounds.length} in progress`, ready: `Round ${t.rounds.length + 1} to pair`, done: 'Finished' }[s.code];
   return `<span class="badge ${s.code}">${esc(short)}</span>`;
 }
 
