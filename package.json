@@ -1,0 +1,10 @@
+{
+  "name": "chess-tournament-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chess tournament scheduler that runs in the browser and keeps all data locally.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
