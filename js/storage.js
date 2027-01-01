@@ -1,5 +1,5 @@
 // All data lives in this browser's localStorage. Nothing is sent anywhere.
-import { validateTournament } from './logic.js';
+import { validateTournament } from './logic.js?v=20270101b';
 
 const KEY = 'chess-tournament-scheduler.v1';
 

@@ -3,8 +3,8 @@ import {
   tournamentStatus, canPairNextRound, isRoundComplete, isGameDone, removeLastRound, addPlayer,
   removePlayer, setWithdrawn, parseImport, roundRobinRoundCount, tiebreakOrder,
   RESULT, RESULT_LABEL, FORMAT, FORMAT_LABEL,
-} from './logic.js';
-import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js';
+} from './logic.js?v=20270101b';
+import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101b';
 
 let tournaments = loadAll();
 const app = document.getElementById('app');
@@ -239,10 +239,7 @@ function renderTournament(t, tab, arg) {
         </div>
       </details>
     </div>
-    <div class="card row spread" style="margin-top:12px">
-      <span>${esc(status.label)}</span>
-      ${statusBadge(t)}
-    </div>
+    <div class="card status-card ${status.code}" style="margin-top:12px">${esc(status.label)}</div>
     <nav class="tabs">
       ${tabs.map(([k, label]) => `<a href="#/t/${t.id}/${k}" class="${k === tab || (tab === 'rounds' && k === 'rounds') ? 'active' : ''}">${label}</a>`).join('')}
     </nav>
@@ -269,7 +266,8 @@ function viewRounds(t, selected) {
 
   const round = t.rounds[show - 1];
   const isLast = show === current;
-  const done = round.games.filter(isGameDone).length;
+  const real = round.games.filter((g) => g.black != null);
+  const done = real.filter(isGameDone).length;
   // Scores shown next to names are scores before this round.
   const before = computeStats({ ...t, rounds: t.rounds.slice(0, show - 1) });
 
@@ -321,7 +319,7 @@ function viewRounds(t, selected) {
     <div class="card">
       <div class="row spread">
         <strong>Round ${round.number}</strong>
-        <span class="muted small">${complete ? 'All results in' : `${done} of ${round.games.length} results entered`}</span>
+        <span class="muted small">${complete ? 'All results in' : `${done} of ${real.length} results entered`}</span>
       </div>
       <div class="muted small" style="margin:4px 0 8px">Numbers in brackets are points before this round. ♔ White, ♚ Black.</div>
       ${games}

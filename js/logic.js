@@ -225,9 +225,10 @@ export function standings(t) {
 export function tournamentStatus(t) {
   const last = t.rounds[t.rounds.length - 1];
   if (!last) return { code: 'setup', label: 'Not started' };
-  const done = last.games.filter(isGameDone).length;
+  const real = last.games.filter((g) => g.black != null);
+  const done = real.filter(isGameDone).length;
   if (!isRoundComplete(last)) {
-    return { code: 'round', label: `Round ${last.number} of ${t.totalRounds} in progress (${done}/${last.games.length} results)` };
+    return { code: 'round', label: `Round ${last.number} of ${t.totalRounds} in progress (${done} of ${real.length} results in)` };
   }
   if (last.number >= t.totalRounds) return { code: 'done', label: 'Finished' };
   return { code: 'ready', label: `Round ${last.number} of ${t.totalRounds} done, ready to pair round ${last.number + 1}` };
