@@ -114,6 +114,7 @@ textarea { min-height: 180px; resize: vertical; }
 .pl .name { font-weight: 600; }
 .piece { font-size: 1.1rem; }
 .vs { color: var(--muted); font-size: .85rem; }
+.players.bye { grid-template-columns: 1fr auto; }
 .results { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .results button { min-height: 38px; padding: 6px 8px; flex: 1 1 50px; min-width: 0; }
 .results button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -145,8 +146,8 @@ details.menu summary::-webkit-details-marker { display: none; }
 }
 .menu-panel button { width: 100%; justify-content: flex-start; border: 0; }
 td.wrap { white-space: normal; min-width: 90px; }
-td.actions { white-space: normal; }
-td.actions button { min-height: 36px; padding: 6px 10px; }
+td.actions { white-space: nowrap; }
+td.actions button { min-height: 38px; padding: 6px 10px; margin: 2px 0 2px 4px; font-size: .9rem; }
 @media (max-width: 520px) {
   main { padding: 12px 10px; }
   h1 { font-size: 1.3rem; }
@@ -162,7 +163,7 @@ td.actions button { min-height: 36px; padding: 6px 10px; }
   .piece { display: none; }
   .results button { min-height: 44px; }
   .results select { min-height: 44px; }
-  td.actions button { display: block; width: 100%; margin: 2px 0; }
+  td.actions button { padding: 6px 8px; }
 }
 @media print {
   .topbar, .tabs, button, .no-print, .results { display: none !important; }

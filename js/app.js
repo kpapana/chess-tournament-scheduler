@@ -3,8 +3,8 @@ import {
   tournamentStatus, canPairNextRound, isRoundComplete, isGameDone, removeLastRound, addPlayer,
   removePlayer, setWithdrawn, parseImport, roundRobinRoundCount, tiebreakOrder,
   RESULT, RESULT_LABEL, FORMAT, FORMAT_LABEL,
-} from './logic.js?v=20270101b';
-import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101b';
+} from './logic.js?v=20270101c';
+import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101c';
 
 let tournaments = loadAll();
 const app = document.getElementById('app');
@@ -239,7 +239,10 @@ function renderTournament(t, tab, arg) {
         </div>
       </details>
     </div>
-    <div class="card status-card ${status.code}" style="margin-top:12px">${esc(status.label)}</div>
+    <div class="card status-card ${status.code} row spread" style="margin-top:12px">
+      <span class="grow">${esc(status.label)}</span>
+      ${canPairNextRound(t).ok ? `<button class="primary no-print" data-action="pair">Pair round ${t.rounds.length + 1}</button>` : ''}
+    </div>
     <nav class="tabs">
       ${tabs.map(([k, label]) => `<a href="#/t/${t.id}/${k}" class="${k === tab || (tab === 'rounds' && k === 'rounds') ? 'active' : ''}">${label}</a>`).join('')}
     </nav>
@@ -282,10 +285,9 @@ function viewRounds(t, selected) {
       return `
         <div class="game">
           <div class="board-no">–</div>
-          <div class="players">
+          <div class="players bye">
             <div class="pl"><span class="name">${esc(playerName(t, g.white))}</span> <span class="pts">(${pts(before.get(g.white)?.score) || '0'})</span></div>
             <div class="vs">${label}</div>
-            <div></div>
           </div>
         </div>`;
     }
@@ -321,7 +323,7 @@ function viewRounds(t, selected) {
         <strong>Round ${round.number}</strong>
         <span class="muted small">${complete ? 'All results in' : `${done} of ${real.length} results entered`}</span>
       </div>
-      <div class="muted small" style="margin:4px 0 8px">Numbers in brackets are points before this round. ♔ White, ♚ Black.</div>
+      <div class="muted small" style="margin:4px 0 8px">White is on the left, Black on the right. Numbers in brackets are points before this round.</div>
       ${games}
     </div>
     <div class="row no-print">
@@ -398,7 +400,7 @@ function viewCards(t, playerId) {
     <div class="card">
       <div class="row spread">
         <div class="grow"><strong>${esc(selected.name)}</strong>${selected.rating ? ` <span class="muted">(${selected.rating})</span>` : ''}${selected.withdrawn ? ' <span class="badge">Withdrawn</span>' : ''}</div>
-        <span class="badge">#${rankOf.get(selected.id)} · ${pts(s.score) || '0'} pts</span>
+        <span class="badge">#${rankOf.get(selected.id)} · ${pts(s.score) || '0'} ${s.score === 1 ? 'pt' : 'pts'}</span>
       </div>
       <div class="muted small" style="margin-top:6px">
         ${s.wins} won · ${s.draws} drawn · ${s.losses} lost${s.byes ? ` · ${s.byes} bye` : ''} · ${s.whites} as White, ${s.blacks} as Black · Buchholz ${tb(s.buchholz)} · SB ${tb(s.sonneborn)}
@@ -429,10 +431,10 @@ function viewPlayers(t) {
                 <td class="num hide-sm">${p.rating ?? '–'}</td>
                 <td class="num">${pts(stats.get(p.id).score) || '0'}</td>
                 <td class="num no-print actions">
-                  <button class="ghost" data-action="edit-player" data-pid="${p.id}" title="Edit">Edit</button>
+                  <button data-action="edit-player" data-pid="${p.id}" title="Edit">Edit</button>
                   ${started
-                    ? `<button class="ghost" data-action="toggle-withdraw" data-pid="${p.id}">${p.withdrawn ? 'Reinstate' : 'Withdraw'}</button>`
-                    : `<button class="ghost danger" data-action="remove-player" data-pid="${p.id}">Remove</button>`}
+                    ? `<button data-action="toggle-withdraw" data-pid="${p.id}">${p.withdrawn ? 'Reinstate' : 'Withdraw'}</button>`
+                    : `<button class="danger" data-action="remove-player" data-pid="${p.id}">Remove</button>`}
                 </td>
               </tr>`).join('')}
           </tbody>
