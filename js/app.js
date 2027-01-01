@@ -4,8 +4,8 @@ import {
   removePlayer, setWithdrawn, parseImport, roundRobinRoundCount, tiebreakOrder,
   isRoundRobin, currentRoundNumber, scheduleRoundRobin,
   RESULT, RESULT_LABEL, FORMAT, FORMAT_LABEL,
-} from './logic.js?v=20270101e';
-import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101e';
+} from './logic.js?v=20270101f';
+import { loadAll, saveAll, requestPersistence, downloadJson } from './storage.js?v=20270101f';
 
 let tournaments = loadAll();
 const app = document.getElementById('app');
@@ -224,7 +224,7 @@ function renderTournament(t, tab, arg) {
   if (tab === 'standings') body = viewStandings(t);
   else if (tab === 'players') body = viewPlayers(t);
   else if (tab === 'cards') body = viewCards(t, arg);
-  else body = viewRounds(t, arg ? Number(arg) : null);
+  else body = viewRounds(t, arg === 'all' ? 'all' : arg ? Number(arg) : null);
 
   app.innerHTML = `
     <div class="row spread">
@@ -244,7 +244,7 @@ function renderTournament(t, tab, arg) {
     </div>
     <div class="card status-card ${status.code} row spread" style="margin-top:12px">
       <span class="grow">${esc(status.label)}</span>
-      ${canPairNextRound(t).ok ? `<button class="primary no-print" data-action="pair">${isRoundRobin(t) ? 'Create schedule' : `Pair round ${t.rounds.length + 1}`}</button>` : ''}
+      ${canPairNextRound(t).ok && t.rounds.length ? `<button class="primary no-print" data-action="pair">${isRoundRobin(t) ? 'Create schedule' : `Pair round ${t.rounds.length + 1}`}</button>` : ''}
     </div>
     <nav class="tabs">
       ${tabs.map(([k, label]) => `<a href="#/t/${t.id}/${k}" class="${k === tab || (tab === 'rounds' && k === 'rounds') ? 'active' : ''}">${label}</a>`).join('')}
@@ -259,7 +259,7 @@ function viewRounds(t, selected) {
   const rr = isRoundRobin(t);
   const current = t.rounds.length;
   const fallback = rr ? currentRoundNumber(t) || current : current;
-  const show = selected && selected >= 1 && selected <= current ? selected : fallback;
+  const show = typeof selected === 'number' && selected >= 1 && selected <= current ? selected : fallback;
   const nextBtn = can.ok
     ? `<button class="primary" data-action="pair">${rr ? `Create all ${t.totalRounds} rounds` : `Pair round ${current + 1}`}</button>`
     : '';
@@ -282,10 +282,29 @@ function viewRounds(t, selected) {
   // Scores shown next to names are scores before this round.
   const before = computeStats({ ...t, rounds: t.rounds.slice(0, show - 1) });
 
-  const chips = t.rounds.map((r) => {
+  const chips = `<a class="chip btn ${selected === 'all' ? 'active' : ''}" href="#/t/${t.id}/rounds/all">All</a>` + t.rounds.map((r) => {
     const complete = isRoundComplete(r);
-    return `<a class="chip btn ${r.number === show ? 'active' : ''} ${complete ? '' : 'pending'}" href="#/t/${t.id}/rounds/${r.number}">R${r.number}${complete ? '' : ' •'}</a>`;
+    const started = r.games.some((g) => g.black != null && g.result);
+    const mark = complete ? ' ✓' : started ? ' •' : '';
+    return `<a class="chip btn ${r.number === show && selected !== 'all' ? 'active' : ''} ${!complete && started ? 'pending' : ''}" href="#/t/${t.id}/rounds/${r.number}" aria-label="Round ${r.number}${complete ? ', all results in' : started ? ', some results in' : ''}">R${r.number}${mark}</a>`;
   }).join('');
+
+  if (selected === 'all') {
+    const list = t.rounds.map((r) => `
+      <div class="card">
+        <div class="row spread">
+          <a href="#/t/${t.id}/rounds/${r.number}"><strong>Round ${r.number}</strong></a>
+          <span class="muted small">${isRoundComplete(r) ? 'All results in' : `${r.games.filter((g) => g.black != null && isGameDone(g)).length} of ${r.games.filter((g) => g.black != null).length} played`}</span>
+        </div>
+        ${r.games.map((g) => g.black == null
+          ? `<div class="sched-line"><span class="grow">${esc(playerName(t, g.white))}</span><span class="muted small">${g.result === RESULT.NONE ? 'No game' : 'Bye'}</span></div>`
+          : `<div class="sched-line"><span class="grow">${esc(playerName(t, g.white))} <span class="muted">–</span> ${esc(playerName(t, g.black))}</span><span class="result-text">${g.result ? esc(RESULT_LABEL[g.result]) : '<span class="muted small">to play</span>'}</span></div>`).join('')}
+      </div>`).join('');
+    return `
+      <div class="chips no-print">${chips}</div>
+      <div class="muted small" style="margin-bottom:8px">Every round at a glance. White is named first. Tap a round to enter its results.</div>
+      ${list}`;
+  }
 
   const games = round.games.map((g) => {
     if (g.black == null) {
